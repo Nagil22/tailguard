@@ -10,6 +10,15 @@ export interface OnchainMint {
 
 type FetchFn = typeof fetch;
 
+const SYSTEM_PROGRAM = '11111111111111111111111111111111';
+
+/** The address exists on-chain but is a wallet or other account, not a token mint. */
+export class NotAMintError extends Error {
+  constructor(public kind: 'wallet' | 'other', public owner: string | null) {
+    super(kind === 'wallet' ? 'This is a wallet address, not a token.' : 'This address is not a token mint.');
+  }
+}
+
 /** Reads the mint account straight from a Solana RPC (jsonParsed). Independent of CoinGecko. */
 export async function getOnchainMint(rpcUrl: string, mint: string, fetchFn: FetchFn = fetch): Promise<OnchainMint | null> {
   const res = await fetchFn(rpcUrl, {
@@ -30,7 +39,12 @@ export async function getOnchainMint(rpcUrl: string, mint: string, fetchFn: Fetc
   if (!value) return null; // account does not exist
   const parsed = value.data?.parsed;
   if (!parsed || parsed.type !== 'mint') {
-    throw new Error(`Account is not a parsable token mint (owner ${value.owner ?? 'unknown'}, program ${value.data?.program ?? 'none'})`);
+    const owner: string | null = value.owner ?? null;
+    if (owner === SYSTEM_PROGRAM) throw new NotAMintError('wallet', owner);
+    if (parsed?.type === 'account' || value.data?.program === 'spl-token' || value.data?.program === 'spl-token-2022') {
+      throw new NotAMintError('other', owner); // e.g. a token account, not the mint itself
+    }
+    throw new Error(`Account is not a parsable token mint (owner ${owner ?? 'unknown'}, program ${value.data?.program ?? 'none'})`);
   }
   const info = parsed.info ?? {};
   const program = value.data?.program === 'spl-token-2022' ? 'spl-token-2022' : value.data?.program === 'spl-token' ? 'spl-token' : 'unknown';

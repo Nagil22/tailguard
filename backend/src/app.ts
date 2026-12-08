@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import { CoinGeckoError } from './coingecko.js';
+import { NotAMintError } from './solana.js';
 import { buildReport, type Deps } from './report.js';
 import { isSolanaAddress, num } from './util.js';
 
@@ -30,6 +31,9 @@ export function buildApp(deps: Deps) {
   });
 
   app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof NotAMintError) {
+      return reply.code(422).send({ error: err.message, kind: err.kind });
+    }
     if (err instanceof CoinGeckoError) {
       const status = err.status === 429 ? 429 : 502;
       return reply.code(status).send({ error: status === 429 ? 'Rate limited, try again shortly.' : 'Market data is unavailable right now.' });

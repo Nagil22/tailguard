@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { CoinGeckoClient, CoinGeckoError } from '../src/coingecko.js';
+import { NotAMintError } from '../src/solana.js';
 import * as f from './fixtures.js';
 
 function fakeFetch(routes: Record<string, unknown>, seen: { headers?: any } = {}): typeof fetch {
@@ -82,5 +83,13 @@ describe('HTTP API', () => {
     const res = await app.inject(`/v1/prices?addresses=${f.ADDR}`);
     expect(res.statusCode).toBe(429);
     expect(CoinGeckoError).toBeDefined();
+  });
+
+  it('returns 422 with a plain message when the QR held a wallet address', async () => {
+    const cg = new CoinGeckoClient('k', 'https://pro-api.coingecko.com/api/v3', fakeFetch(routes));
+    const app = buildApp({ cg, getMint: async () => { throw new NotAMintError('wallet', '11111111111111111111111111111111'); } });
+    const res = await app.inject(`/v1/token/${f.ADDR}/report`);
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toEqual({ error: 'This is a wallet address, not a token.', kind: 'wallet' });
   });
 });

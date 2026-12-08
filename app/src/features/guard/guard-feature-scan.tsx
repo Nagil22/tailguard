@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Clipboard from 'expo-clipboard'
 import { Button } from 'heroui-native/button'
-import { useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Text, TextInput, View } from 'react-native'
 
@@ -68,8 +68,14 @@ export function GuardFeatureScan() {
           value={text}
         />
         {inputError ? <Text className="text-sm text-red-600">{inputError}</Text> : null}
+        <Button onPress={() => router.push('/scan')} size="lg">
+          <View className="flex-row items-center gap-2">
+            <Ionicons color="#fff" name="qr-code-outline" size={20} />
+            <Button.Label>Scan a QR code</Button.Label>
+          </View>
+        </Button>
         <View className="flex-row gap-2">
-          <Button className="flex-1" onPress={() => submit(text)}>
+          <Button className="flex-1" onPress={() => submit(text)} variant="secondary">
             <Button.Label>Check</Button.Label>
           </Button>
           <Button className="flex-1" onPress={() => void pasteAndCheck()} variant="outline">

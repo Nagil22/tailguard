@@ -1,6 +1,6 @@
 import { CoinGeckoError, type CoinGeckoClient } from './coingecko.js';
 import { assessRisk, type RiskResult } from './risk.js';
-import type { OnchainMint } from './solana.js';
+import { NotAMintError, type OnchainMint } from './solana.js';
 import { num } from './util.js';
 
 export interface Deps {
@@ -38,10 +38,19 @@ async function settle<T>(source: string, p: Promise<T>, missing: Unavailable[]):
 
 export async function buildReport(address: string, deps: Deps): Promise<TokenReport> {
   const unavailable: Unavailable[] = [];
+  // Check the account type first: a wallet address from a payment QR is not a token.
+  let mintResult: Promise<OnchainMint | null>;
+  try {
+    const m = await deps.getMint(address);
+    mintResult = Promise.resolve(m);
+  } catch (e) {
+    if (e instanceof NotAMintError) throw e;
+    mintResult = Promise.reject(e);
+  }
   const [info, pools, onchain, prices, holders, fx] = await Promise.all([
     settle('token info', deps.cg.tokenInfo(address), unavailable),
     settle('pools', deps.cg.tokenPools(address), unavailable),
-    settle('on-chain mint', deps.getMint(address), unavailable),
+    settle('on-chain mint', mintResult, unavailable),
     settle('price', deps.cg.tokenPrices([address]), unavailable),
     settle('top holders', deps.cg.topHolders(address, 10), unavailable),
     settle('NGN rate', deps.cg.usdToNgn(), unavailable),
