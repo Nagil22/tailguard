@@ -25,3 +25,27 @@ export interface TokenReport {
   fetchedAt: string
   attribution: { text: string; url: string }
 }
+
+export interface HoldingRow {
+  mint: string
+  amount: number
+  name: string | null
+  symbol: string | null
+  image: string | null
+  priceUsd: number | null
+  valueUsd: number | null
+  verdict: Verdict | null
+  headline: string | null
+  counts: Record<Level, number> | null
+}
+
+export interface WalletHoldings {
+  wallet: string
+  sol: { amount: number; priceUsd: number | null; valueUsd: number | null }
+  holdings: HoldingRow[]
+  totalUsd: number
+  unchecked: number
+  usdToNgn: number | null
+  fetchedAt: string
+  attribution: { text: string; url: string }
+}

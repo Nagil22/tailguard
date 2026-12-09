@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import { CoinGeckoError } from './coingecko.js';
 import { NotAMintError } from './solana.js';
-import { buildReport, type Deps } from './report.js';
+import { buildHoldings, buildReport, type Deps } from './report.js';
 import { isSolanaAddress, num } from './util.js';
 
 export function buildApp(deps: Deps) {
@@ -13,6 +13,12 @@ export function buildApp(deps: Deps) {
     const { address } = req.params;
     if (!isSolanaAddress(address)) return reply.code(400).send({ error: 'Not a valid Solana token address.' });
     return buildReport(address, deps);
+  });
+
+  app.get<{ Params: { address: string } }>('/v1/wallet/:address/holdings', async (req, reply) => {
+    const { address } = req.params;
+    if (!isSolanaAddress(address)) return reply.code(400).send({ error: 'Not a valid Solana wallet address.' });
+    return buildHoldings(address, deps);
   });
 
   /** Batch prices for wallet holdings (up to 100 addresses, per CoinGecko's limit). */

@@ -1,4 +1,4 @@
-import type { TokenReport } from './types'
+import type { TokenReport, WalletHoldings } from './types'
 
 /**
  * TailGuard backend URL. Not a secret: the CoinGecko key lives only on the backend.
@@ -26,10 +26,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function fetchReport(address: string, signal?: AbortSignal): Promise<TokenReport> {
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   let res: Response
   try {
-    res = await fetch(`${API_URL}/v1/token/${address}/report`, { signal })
+    res = await fetch(`${API_URL}${path}`, { signal })
   } catch {
     throw new ApiError(0, `Can't reach the TailGuard server at ${API_URL}.`)
   }
@@ -37,5 +37,13 @@ export async function fetchReport(address: string, signal?: AbortSignal): Promis
     const body = await res.json().catch(() => ({}))
     throw new ApiError(res.status, body?.error ?? `Server error ${res.status}`)
   }
-  return (await res.json()) as TokenReport
+  return (await res.json()) as T
+}
+
+export function fetchReport(address: string, signal?: AbortSignal): Promise<TokenReport> {
+  return getJson<TokenReport>(`/v1/token/${address}/report`, signal)
+}
+
+export function fetchHoldings(wallet: string, signal?: AbortSignal): Promise<WalletHoldings> {
+  return getJson<WalletHoldings>(`/v1/wallet/${wallet}/holdings`, signal)
 }

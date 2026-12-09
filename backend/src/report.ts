@@ -1,11 +1,13 @@
 import { CoinGeckoError, type CoinGeckoClient } from './coingecko.js';
 import { assessRisk, type RiskResult } from './risk.js';
 import { NotAMintError, type OnchainMint } from './solana.js';
+import { mapLimit, priceMints } from './holdings.js';
 import { num } from './util.js';
 
 export interface Deps {
   cg: CoinGeckoClient;
   getMint: (addr: string) => Promise<OnchainMint | null>;
+  getBalances?: (owner: string) => Promise<{ sol: number; tokens: { mint: string; amount: number }[] }>;
   now?: () => Date;
 }
 
@@ -100,6 +102,90 @@ export async function buildReport(address: string, deps: Deps): Promise<TokenRep
       percentage: num(h.percentage),
     })),
     unavailable,
+    fetchedAt: (deps.now?.() ?? new Date()).toISOString(),
+    attribution: { text: 'Data provided by CoinGecko', url: 'https://www.coingecko.com' },
+  };
+}
+
+export interface HoldingRow {
+  mint: string;
+  amount: number;
+  name: string | null;
+  symbol: string | null;
+  image: string | null;
+  priceUsd: number | null;
+  valueUsd: number | null;
+  verdict: TokenReport['verdict'] | null;
+  headline: string | null;
+  counts: TokenReport['counts'] | null;
+}
+
+export interface WalletHoldings {
+  wallet: string;
+  sol: { amount: number; priceUsd: number | null; valueUsd: number | null };
+  holdings: HoldingRow[];
+  totalUsd: number;
+  /** Tokens beyond the risk-check limit, shown without a badge. */
+  unchecked: number;
+  usdToNgn: number | null;
+  fetchedAt: string;
+  attribution: { text: string; url: string };
+}
+
+export const MAX_CHECKED = 15;
+
+export async function buildHoldings(owner: string, deps: Deps): Promise<WalletHoldings> {
+  if (!deps.getBalances) throw new Error('balances not configured');
+  const WSOL = 'So11111111111111111111111111111111111111112';
+  const { sol, tokens } = await deps.getBalances(owner);
+  const [prices, fx] = await Promise.all([
+    priceMints(deps.cg, [WSOL, ...tokens.map((t) => t.mint)]),
+    deps.cg.usdToNgn().catch(() => null),
+  ]);
+  const solPrice = prices.get(WSOL) ?? null;
+
+  const rows = tokens
+    .map((t) => {
+      const p = prices.get(t.mint) ?? null;
+      return { ...t, priceUsd: p, valueUsd: p === null ? null : p * t.amount };
+    })
+    // Valued first (largest first), then unpriced tokens: those are the ones most worth checking.
+    .sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
+
+  const toCheck = rows.slice(0, MAX_CHECKED);
+  const reports = await mapLimit(toCheck, 4, async (r) => {
+    try {
+      return await buildReport(r.mint, deps);
+    } catch {
+      return null;
+    }
+  });
+
+  const holdings: HoldingRow[] = rows.map((r, i) => {
+    const rep = i < reports.length ? reports[i] : null;
+    return {
+      mint: r.mint,
+      amount: r.amount,
+      name: rep?.token.name ?? null,
+      symbol: rep?.token.symbol ?? null,
+      image: rep?.token.image ?? null,
+      priceUsd: r.priceUsd,
+      valueUsd: r.valueUsd,
+      verdict: rep?.verdict ?? null,
+      headline: rep?.headline ?? null,
+      counts: rep?.counts ?? null,
+    };
+  });
+
+  const solValue = solPrice === null ? null : solPrice * sol;
+  const totalUsd = (solValue ?? 0) + rows.reduce((s, r) => s + (r.valueUsd ?? 0), 0);
+  return {
+    wallet: owner,
+    sol: { amount: sol, priceUsd: solPrice, valueUsd: solValue },
+    holdings,
+    totalUsd,
+    unchecked: Math.max(0, rows.length - MAX_CHECKED),
+    usdToNgn: fx,
     fetchedAt: (deps.now?.() ?? new Date()).toISOString(),
     attribution: { text: 'Data provided by CoinGecko', url: 'https://www.coingecko.com' },
   };

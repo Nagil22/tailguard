@@ -6,6 +6,7 @@ import { View } from 'react-native'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
+import { GuardFeatureHoldings } from '@/features/guard/guard-feature-holdings'
 import { WalletFeatureBalance } from '@/features/wallet/wallet-feature-balance'
 
 export function WalletFeatureConnected({
@@ -20,6 +21,7 @@ export function WalletFeatureConnected({
   return (
     <View className="gap-6">
       <WalletFeatureAccount account={account} disconnect={wallet.disconnect} />
+      <GuardFeatureHoldings wallet={account.address} />
       <WalletFeatureBalance account={account} />
       <Link asChild href="./activity">
         <Button variant="outline">
