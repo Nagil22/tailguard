@@ -3,6 +3,9 @@ import '../global.css'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Tabs } from 'expo-router/js-tabs'
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { router } from 'expo-router'
+import { useEffect, useRef } from 'react'
+import { useTappedAlert } from '@/features/guard/data-access/alerts-background'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
 export default function Layout() {
@@ -15,6 +18,13 @@ export default function Layout() {
 
 function AppTabs() {
   const { backgroundColor, isDark, mutedColor, tintColor } = useTheme()
+  const tapped = useTappedAlert()
+  const handled = useRef<string | null>(null)
+  useEffect(() => {
+    if (!tapped || handled.current === tapped.id) return
+    handled.current = tapped.id
+    router.navigate({ pathname: '/', params: { address: tapped.mint } })
+  }, [tapped])
 
   return (
     <Tabs
@@ -37,6 +47,15 @@ function AppTabs() {
             <Ionicons color={color as string} name={focused ? 'shield-half' : 'shield-half-outline'} size={size} />
           ),
           title: 'Check',
+        }}
+      />
+      <Tabs.Screen
+        name="alerts"
+        options={{
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons color={color as string} name={focused ? 'notifications' : 'notifications-outline'} size={size} />
+          ),
+          title: 'Alerts',
         }}
       />
       <Tabs.Screen

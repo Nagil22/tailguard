@@ -10,6 +10,7 @@ import { extractAddress } from './data-access/api'
 import type { Currency } from './data-access/format'
 import { useTokenReport } from './data-access/use-token-report'
 import { GuardUiRiskCard } from './ui/guard-ui-risk-card'
+import { GuardUiWatchButton } from './ui/guard-ui-watch-button'
 
 const EXAMPLES = [
   { label: 'BONK', address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263' },
@@ -111,11 +112,14 @@ export function GuardFeatureScan() {
           </Button>
         </View>
       ) : report.data ? (
-        <GuardUiRiskCard
-          currency={currency}
-          onToggleCurrency={() => setCurrency((c) => (c === 'usd' ? 'ngn' : 'usd'))}
-          report={report.data}
-        />
+        <View className="gap-4">
+          <GuardUiRiskCard
+            currency={currency}
+            onToggleCurrency={() => setCurrency((c) => (c === 'usd' ? 'ngn' : 'usd'))}
+            report={report.data}
+          />
+          <GuardUiWatchButton mint={report.data.token.address} symbol={report.data.token.symbol} />
+        </View>
       ) : null}
     </ShellUiPage>
   )

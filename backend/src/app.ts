@@ -2,9 +2,10 @@ import Fastify from 'fastify';
 import { CoinGeckoError } from './coingecko.js';
 import { NotAMintError } from './solana.js';
 import { buildHoldings, buildReport, type Deps } from './report.js';
+import { WatchError, type WatchAction, type WatchStore } from './watch.js';
 import { isSolanaAddress, num } from './util.js';
 
-export function buildApp(deps: Deps) {
+export function buildApp(deps: Deps, store?: WatchStore) {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization'] } });
 
   app.get('/health', async () => ({ ok: true }));
@@ -20,6 +21,35 @@ export function buildApp(deps: Deps) {
     if (!isSolanaAddress(address)) return reply.code(400).send({ error: 'Not a valid Solana wallet address.' });
     return buildHoldings(address, deps);
   });
+
+  if (store) {
+    app.post<{ Body: { action?: WatchAction; mint?: string; wallet?: string; issuedAt?: string; signedPayload?: string; symbol?: string } }>(
+      '/v1/watch',
+      async (req, reply) => {
+        const b = req.body ?? {};
+        if ((b.action !== 'watch' && b.action !== 'unwatch') || !b.mint || !b.wallet || !b.issuedAt || !b.signedPayload) {
+          return reply.code(400).send({ error: 'Missing fields.' });
+        }
+        if (!isSolanaAddress(b.mint) || !isSolanaAddress(b.wallet)) return reply.code(400).send({ error: 'Bad address.' });
+        const watches = store.apply({ action: b.action, mint: b.mint, wallet: b.wallet, issuedAt: b.issuedAt, signedPayload: b.signedPayload, symbol: b.symbol ?? null });
+        if (b.action === 'watch') {
+          // Take the baseline now so the watchlist shows a verdict straight away.
+          void buildReport(b.mint, deps).then((r) => store.record(b.mint!, r)).catch(() => {});
+        }
+        return { watches };
+      },
+    );
+
+    app.get<{ Params: { wallet: string } }>('/v1/watch/:wallet', async (req, reply) => {
+      if (!isSolanaAddress(req.params.wallet)) return reply.code(400).send({ error: 'Bad address.' });
+      return { watches: store.list(req.params.wallet) };
+    });
+
+    app.get<{ Params: { wallet: string }; Querystring: { since?: string } }>('/v1/alerts/:wallet', async (req, reply) => {
+      if (!isSolanaAddress(req.params.wallet)) return reply.code(400).send({ error: 'Bad address.' });
+      return { alerts: store.alerts(req.params.wallet, req.query.since) };
+    });
+  }
 
   /** Batch prices for wallet holdings (up to 100 addresses, per CoinGecko's limit). */
   app.get<{ Querystring: { addresses?: string } }>('/v1/prices', async (req, reply) => {
@@ -37,6 +67,9 @@ export function buildApp(deps: Deps) {
   });
 
   app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof WatchError) {
+      return reply.code(err.status).send({ error: err.message });
+    }
     if (err instanceof NotAMintError) {
       return reply.code(422).send({ error: err.message, kind: err.kind });
     }

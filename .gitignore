@@ -13,3 +13,6 @@ dist/
 *.apk
 *.aab
 *.keystore
+
+# backend watchlist storage
+backend/data/
