@@ -1,11 +1,13 @@
 import Fastify from 'fastify';
 import { CoinGeckoError } from './coingecko.js';
 import { NotAMintError } from './solana.js';
+import { JupiterError, type JupiterClient } from './jupiter.js';
+import { prepareSwap, SwapError } from './swap.js';
 import { buildHoldings, buildReport, type Deps } from './report.js';
 import { WatchError, type WatchAction, type WatchStore } from './watch.js';
 import { isSolanaAddress, num } from './util.js';
 
-export function buildApp(deps: Deps, store?: WatchStore) {
+export function buildApp(deps: Deps, store?: WatchStore, jup?: JupiterClient) {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization'] } });
 
   app.get('/health', async () => ({ ok: true }));
@@ -51,6 +53,26 @@ export function buildApp(deps: Deps, store?: WatchStore) {
     });
   }
 
+  if (jup) {
+    app.post<{ Body: { wallet?: string; mint?: string; side?: 'buy' | 'sell'; solAmount?: number; percent?: number; acknowledgeRisk?: boolean } }>(
+      '/v1/swap/prepare',
+      async (req, reply) => {
+        const b = req.body ?? {};
+        if (!b.wallet || !b.mint || !isSolanaAddress(b.wallet) || !isSolanaAddress(b.mint)) return reply.code(400).send({ error: 'Bad address.' });
+        if (b.side !== 'buy' && b.side !== 'sell') return reply.code(400).send({ error: 'side must be buy or sell.' });
+        return prepareSwap({ wallet: b.wallet, mint: b.mint, side: b.side, solAmount: b.solAmount, percent: b.percent, acknowledgeRisk: b.acknowledgeRisk }, { ...deps, jup });
+      },
+    );
+  }
+
+  if (deps.getTxStatus) {
+    const getTxStatus = deps.getTxStatus;
+    app.get<{ Params: { sig: string } }>('/v1/tx/:sig', async (req, reply) => {
+      if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(req.params.sig)) return reply.code(400).send({ error: 'Bad signature.' });
+      return getTxStatus(req.params.sig);
+    });
+  }
+
   /** Batch prices for wallet holdings (up to 100 addresses, per CoinGecko's limit). */
   app.get<{ Querystring: { addresses?: string } }>('/v1/prices', async (req, reply) => {
     const addrs = (req.query.addresses ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -67,6 +89,12 @@ export function buildApp(deps: Deps, store?: WatchStore) {
   });
 
   app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof SwapError) {
+      return reply.code(err.status).send({ error: err.message });
+    }
+    if (err instanceof JupiterError) {
+      return reply.code(502).send({ error: err.status === 400 ? `No route: ${err.message}` : 'Jupiter is unavailable right now. Try again shortly.' });
+    }
     if (err instanceof WatchError) {
       return reply.code(err.status).send({ error: err.message });
     }

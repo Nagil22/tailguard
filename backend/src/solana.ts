@@ -58,3 +58,24 @@ export async function getOnchainMint(rpcUrl: string, mint: string, fetchFn: Fetc
     extensions,
   };
 }
+
+export type TxStatus = 'pending' | 'confirmed' | 'finalized' | 'failed' | 'unknown';
+
+/** Confirmation status of a transaction signature. */
+export async function getSignatureStatus(rpcUrl: string, sig: string, fetchFn: FetchFn = fetch): Promise<{ status: TxStatus; error: string | null }> {
+  const res = await fetchFn(rpcUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSignatureStatuses', params: [[sig], { searchTransactionHistory: true }] }),
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!res.ok) throw new Error(`Solana RPC ${res.status}`);
+  const body: any = await res.json();
+  if (body?.error) throw new Error(`Solana RPC error: ${body.error.message ?? 'unknown'}`);
+  const v = body?.result?.value?.[0];
+  if (!v) return { status: 'pending', error: null };
+  if (v.err) return { status: 'failed', error: JSON.stringify(v.err) };
+  if (v.confirmationStatus === 'finalized') return { status: 'finalized', error: null };
+  if (v.confirmationStatus === 'confirmed') return { status: 'confirmed', error: null };
+  return { status: 'pending', error: null };
+}

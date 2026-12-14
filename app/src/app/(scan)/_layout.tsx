@@ -18,6 +18,7 @@ export default function ScanLayout() {
         }}
       />
       <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }} />
+      <Stack.Screen name="trade" options={{ headerShown: false, presentation: 'modal' }} />
     </Stack>
   )
 }

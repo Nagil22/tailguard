@@ -1,0 +1,27 @@
+# Render blueprint for the TailGuard backend (free plan).
+# Deploy: Render dashboard -> New -> Blueprint -> pick this repo.
+# The CoinGecko key is NOT in this file: Render asks for it during setup (sync: false).
+services:
+  - type: web
+    name: tailguard-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: COINGECKO_API_KEY
+        sync: false
+      - key: JUPITER_API_KEY
+        sync: false
+      - key: COINGECKO_BASE_URL
+        value: https://pro-api.coingecko.com/api/v3
+      - key: SOLANA_RPC_URL
+        value: https://api.mainnet-beta.solana.com
+      - key: WATCH_FILE
+        value: data/watchlist.json
+      - key: WATCH_INTERVAL_MS
+        value: "120000"

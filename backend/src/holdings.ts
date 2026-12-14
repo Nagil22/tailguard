@@ -10,6 +10,8 @@ type FetchFn = typeof fetch;
 export interface RawHolding {
   mint: string;
   amount: number; // UI amount (decimals applied)
+  raw?: string; // base units, exact
+  decimals?: number;
 }
 
 async function rpc(rpcUrl: string, method: string, params: unknown[], fetchFn: FetchFn): Promise<any> {
@@ -32,16 +34,21 @@ export async function getWalletBalances(rpcUrl: string, owner: string, fetchFn: 
     rpc(rpcUrl, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }], fetchFn),
     rpc(rpcUrl, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_2022_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }], fetchFn),
   ]);
-  const byMint = new Map<string, number>();
+  const byMint = new Map<string, { amount: number; raw: bigint; decimals: number }>();
   for (const acc of [...(spl?.value ?? []), ...(t22?.value ?? [])]) {
     const info = acc?.account?.data?.parsed?.info;
     const mint: string | undefined = info?.mint;
     const amount = num(info?.tokenAmount?.uiAmountString) ?? 0;
-    if (mint && amount > 0) byMint.set(mint, (byMint.get(mint) ?? 0) + amount);
+    const raw = BigInt(info?.tokenAmount?.amount ?? '0');
+    const decimals = Number(info?.tokenAmount?.decimals ?? 0);
+    if (mint && amount > 0) {
+      const prev = byMint.get(mint);
+      byMint.set(mint, { amount: (prev?.amount ?? 0) + amount, raw: (prev?.raw ?? 0n) + raw, decimals });
+    }
   }
   return {
     sol: (Number(bal?.value ?? 0) || 0) / 1e9,
-    tokens: [...byMint].map(([mint, amount]) => ({ mint, amount })),
+    tokens: [...byMint].map(([mint, v]) => ({ mint, amount: v.amount, raw: v.raw.toString(), decimals: v.decimals })),
   };
 }
 

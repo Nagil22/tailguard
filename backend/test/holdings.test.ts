@@ -70,7 +70,7 @@ describe('wallet holdings', () => {
 
 describe('getWalletBalances', () => {
   it('merges SPL and Token-2022 accounts by mint and drops empty ones', async () => {
-    const acct = (mint: string, ui: string) => ({ account: { data: { parsed: { info: { mint, tokenAmount: { uiAmountString: ui } } } } } });
+    const acct = (mint: string, ui: string) => ({ account: { data: { parsed: { info: { mint, tokenAmount: { uiAmountString: ui, amount: String(Math.round(Number(ui) * 100)), decimals: 2 } } } } } });
     const fetchFn = (async (_u: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
       const result =
@@ -83,7 +83,10 @@ describe('getWalletBalances', () => {
     }) as unknown as typeof fetch;
     const r = await getWalletBalances('http://rpc', WALLET, fetchFn);
     expect(r.sol).toBe(2.5);
-    expect(r.tokens).toEqual([{ mint: 'A', amount: 3.5 }, { mint: 'C', amount: 7 }]);
+    expect(r.tokens).toEqual([
+      { mint: 'A', amount: 3.5, raw: '350', decimals: 2 },
+      { mint: 'C', amount: 7, raw: '700', decimals: 2 },
+    ]);
   });
 
   it('mapLimit preserves order and respects the limit', async () => {

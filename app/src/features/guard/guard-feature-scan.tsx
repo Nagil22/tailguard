@@ -118,6 +118,21 @@ export function GuardFeatureScan() {
             onToggleCurrency={() => setCurrency((c) => (c === 'usd' ? 'ngn' : 'usd'))}
             report={report.data}
           />
+          <View className="flex-row gap-2">
+            <Button
+              className="flex-1"
+              onPress={() => router.push({ pathname: '/trade', params: { mint: report.data!.token.address, side: 'buy', symbol: report.data!.token.symbol ?? '' } })}
+            >
+              <Button.Label>Buy (guarded)</Button.Label>
+            </Button>
+            <Button
+              className="flex-1"
+              onPress={() => router.push({ pathname: '/trade', params: { mint: report.data!.token.address, side: 'sell', symbol: report.data!.token.symbol ?? '' } })}
+              variant="outline"
+            >
+              <Button.Label>Sell</Button.Label>
+            </Button>
+          </View>
           <GuardUiWatchButton mint={report.data.token.address} symbol={report.data.token.symbol} />
         </View>
       ) : null}

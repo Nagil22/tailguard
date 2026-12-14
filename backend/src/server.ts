@@ -2,7 +2,8 @@ import { buildApp } from './app.js';
 import { CoinGeckoClient } from './coingecko.js';
 import { loadConfig } from './config.js';
 import { getWalletBalances } from './holdings.js';
-import { getOnchainMint } from './solana.js';
+import { JupiterClient } from './jupiter.js';
+import { getOnchainMint, getSignatureStatus } from './solana.js';
 import { WatchStore } from './watch.js';
 import { runWatchCycle } from './worker.js';
 
@@ -12,9 +13,11 @@ const deps = {
   cg,
   getMint: (a: string) => getOnchainMint(cfg.solanaRpcUrl, a),
   getBalances: (owner: string) => getWalletBalances(cfg.solanaRpcUrl, owner),
+  getTxStatus: (sig: string) => getSignatureStatus(cfg.solanaRpcUrl, sig),
 };
+const jup = new JupiterClient(process.env.JUPITER_API_KEY?.trim() || undefined);
 const store = new WatchStore(process.env.WATCH_FILE ?? 'data/watchlist.json');
-const app = buildApp(deps, store);
+const app = buildApp(deps, store, jup);
 
 // Re-check every watched token on a timer and record alerts.
 const intervalMs = Number(process.env.WATCH_INTERVAL_MS ?? 120_000);

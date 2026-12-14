@@ -7,7 +7,8 @@ import { num } from './util.js';
 export interface Deps {
   cg: CoinGeckoClient;
   getMint: (addr: string) => Promise<OnchainMint | null>;
-  getBalances?: (owner: string) => Promise<{ sol: number; tokens: { mint: string; amount: number }[] }>;
+  getBalances?: (owner: string) => Promise<{ sol: number; tokens: { mint: string; amount: number; raw?: string; decimals?: number }[] }>;
+  getTxStatus?: (sig: string) => Promise<{ status: string; error: string | null }>;
   now?: () => Date;
 }
 
